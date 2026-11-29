@@ -5,7 +5,52 @@ All notable changes to Coordix will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - 2025-11-22
+## [0.2.1] - Unreleased
+
+A packaging and release-process release. It makes the stable packages on nuget.org match the fixed code, but it does **not** fix the correctness defects listed under [Known issues](#known-issues-not-fixed-in-021) below. Read that list before adopting Coordix.
+
+### Changed
+
+- All three packages now share a single version: `Coordix`, `Coordix.Background` and `Coordix.CodeGen` are all `0.2.1`. `Coordix.CodeGen` jumps from `0.1.0` to `0.2.1`.
+- Releases are published by a single workflow triggered by a `v*` tag. It packs and publishes the three packages together, refuses to publish a version that already exists on nuget.org, and creates a GitHub Release. Prerelease tags are cut from `develop` and stable tags from `main`. See [`docs/RELEASING.md`](docs/RELEASING.md).
+
+### Fixed
+
+- `Coordix.Background` and `Coordix.CodeGen` now declare their dependency on `Coordix` with compile assets. In 0.2.0 a project that installed only `Coordix.Background` failed to compile with CS0234/CS0246 on `Coordix.Interfaces`. This fix was previously available only in the prereleases `Coordix.Background 0.2.0-rc3`, `Coordix.CodeGen 0.1.0-rc3` and `Coordix.CodeGen 0.1.0-rc4`.
+- Assemblies now carry the package version instead of `0.0.0.0`.
+- The solution builds reliably in parallel; packages are no longer packed on every build, which caused intermittent "file in use" failures.
+- Includes the source generator fixes that until now were only published in the prerelease `Coordix.CodeGen 0.1.0-rc4`, which sorts below the stable `0.1.0`:
+  - The generated executor casts the request through `object` before casting it to the handler's request type, so it no longer fails to compile with CS0030 when the request is a `sealed` class or a `struct`.
+  - The generated "handler not found" and "no notification handlers" branches now contain an `await`, so the generated code no longer emits CS1998 warnings that broke builds with warnings as errors.
+
+### Deprecated (planned)
+
+These are manual steps on nuget.org that will be done once 0.2.1 is published; they have not been done yet.
+
+- `Coordix.Background 0.2.0` and `Coordix.CodeGen 0.1.0` are to be marked deprecated, pointing to `0.2.1`.
+- The out-of-order prereleases `Coordix.Background 0.2.0-rc3`, `Coordix.CodeGen 0.1.0-rc3` and `Coordix.CodeGen 0.1.0-rc4` are to be unlisted. They were published after the stable versions but sort below them, so package managers never offer them as updates.
+
+### Known issues (not fixed in 0.2.1)
+
+These defects are present in 0.2.0 and remain in 0.2.1. Most are planned for 0.2.2; the multi-project limitation of the CodeGen (C7) is planned to be contained in 0.2.2 and fully solved in 0.6.0. No dates are committed.
+
+- **C7. CodeGen only dispatches handlers declared in the same project.** The source generator only sees the project it runs in, and only one generated executor is registered. In a multi-project solution (for example Clean Architecture, with handlers in an Application project), requests whose handlers live in another project throw "Handler not found" and notifications handled in another project are **silently dropped**. _Workaround:_ multi-project solutions should use Reflection mode (do not install or enable `Coordix.CodeGen`).
+- **C1. Handlers are resolved from the root service provider.** `IMediator` and `IHandlerExecutor` are registered as singletons, in both Reflection and CodeGen modes. A handler that depends on a scoped service such as a `DbContext` throws `InvalidOperationException` when scope validation is on (the ASP.NET Core default in Development); with validation off it silently receives one instance shared by the whole application, which is never disposed. Transient handlers that implement `IDisposable` are never disposed. _Workaround:_ keep handler dependencies singleton or transient, or resolve scoped services from an `IServiceScopeFactory` inside the handler.
+- **C2. The per-job scope in `Coordix.Background` has no effect.** A scope is created per job, but the handler is still resolved through the singleton executor (C1), so jobs do not get their own scoped services (a `DbContext` is not unique per job). _Workaround:_ create a scope inside the handler with `IServiceScopeFactory`.
+- **C3. Registering twice duplicates handlers.** Calling `AddCoordix` twice, or `AddCoordix` together with `AddCoordixBackground` (which calls `AddCoordix` internally), registers every handler twice, so notification handlers run twice. _Workaround:_ call `AddCoordix` only once. When using `Coordix.Background`, call `AddCoordixBackground` without `AddCoordix`; note that it then scans only the assemblies already loaded (see C10), and 0.2.1 has no clean way to combine `Coordix.Background` with an explicit assembly list without duplicates.
+- **C4. CodeGen runs the wrong notification handlers.** With several handlers for the same notification, the generated code resolves the last registered handler once per handler: with N handlers, the last one runs N times and the others never run. _Workaround:_ use Reflection mode when a notification has more than one handler.
+- **C5. Generated code does not compile in common configurations.** It fails when a handler is declared in the global namespace, and with CS1061 on `FirstOrDefault` when `ImplicitUsings` is disabled. _Workaround:_ declare handlers in a namespace and keep `ImplicitUsings` enabled (or add a global `using System.Linq;`).
+- **C6. CodeGen analyzers report errors on valid code.** COORDIX002 (an error) fires on explicit interface implementations, on a class that implements two handler interfaces and on user interfaces that extend `IRequestHandler`. COORDIX005 warns on every `internal` handler. _Workaround:_ suppress them, for example with `<NoWarn>$(NoWarn);COORDIX002;COORDIX005</NoWarn>`.
+- **C8. `AddCoordixBackgroundWithCodeGen()` throws "Coordix.Background package is required"** even when the package is installed, because it only looks for it among assemblies that are already loaded.
+- **C9. `Publish` handles failures inconsistently and runs handlers in parallel.** If a handler throws synchronously, the remaining handlers are not invoked; if several fail asynchronously, only the first exception is surfaced. Handlers run concurrently (MediatR runs them sequentially), so handlers sharing a `DbContext` can collide.
+- **C10. Assembly scanning is fragile.** An open generic handler in any scanned assembly crashes the application at `BuildServiceProvider`; `AddCoordix(Array.Empty<Assembly>())` scans the whole AppDomain instead of nothing; `AddCoordix(typeof(X))` compiles but throws `ArgumentException` at runtime; `AddCoordix()` without arguments only sees assemblies already loaded, so the result depends on load order. _Workaround:_ when not using `Coordix.Background`, pass the handler assemblies explicitly (for example `typeof(MyHandler).Assembly`).
+- **C11. Minor issues.** `Send(null)` throws `NullReferenceException` instead of `ArgumentNullException`. A handler declared for a base notification type is not invoked for derived notification types.
+
+## [0.2.0] - 2025-11-25
+
+Published together with `Coordix.Background 0.2.0` and `Coordix.CodeGen 0.1.0`, preceded by the prereleases `Coordix 0.2.0-rc` and `0.2.0-rc2` (with matching `Coordix.Background 0.2.0-rc`/`-rc2` and `Coordix.CodeGen 0.1.0-rc`/`-rc2`).
+
+Known defects in this release are listed under 0.2.1.
 
 ### 🎯 Major Performance & Quality Release
 
@@ -187,7 +232,7 @@ Coordix CodeGen is 3.5x faster than Reflection mode.
 
 ## Migration Guide
 
-### From 0.1.x to 0.2.0
+### From 0.0.x to 0.2.0
 
 No breaking changes. However, to benefit from improvements:
 
@@ -219,12 +264,15 @@ No code changes needed. Background worker is now automatically optimized.
 
 ---
 
-## [0.4.0] - 2024-XX-XX
+## [0.0.3] - 2025-04-21
 
-Previous release notes...
+- Updated the package description.
 
----
+## [0.0.2] - 2025-04-21
 
-## [0.1.0] - 2024-XX-XX
+- Switched the package page to a dedicated NuGet README.
+- Lowered the `Microsoft.Extensions.DependencyInjection` dependency from 6.0.0 to 2.1.1.
 
-Initial release.
+## [0.0.1] - 2025-04-21
+
+Initial release of `Coordix` for .NET Standard 2.1: `IMediator` with `Send` and `Publish`, `IRequest`/`IRequestHandler`, `INotification`/`INotificationHandler`, and `AddCoordix` to register handlers in `Microsoft.Extensions.DependencyInjection`.
