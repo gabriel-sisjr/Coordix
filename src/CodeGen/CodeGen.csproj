@@ -3,26 +3,15 @@
 	<PropertyGroup>
 		<TargetFrameworks>netstandard2.0;netstandard2.1</TargetFrameworks>
 		<LangVersion>latest</LangVersion>
-		<Nullable>enable</Nullable>
 		<RootNamespace>Coordix.CodeGen</RootNamespace>
 		<AssemblyName>Coordix.CodeGen</AssemblyName>
-		<PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
 
 		<!-- NuGet Package properties -->
-		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
 		<PackageId>Coordix.CodeGen</PackageId>
-		<Version>0.1.0</Version>
-		<Authors>Gabriel Santana</Authors>
 		<Title>Coordix.CodeGen</Title>
 		<Description>Source generator for Coordix mediator library that generates optimized handler execution code at compile-time, eliminating reflection overhead. Requires Coordix package.</Description>
 		<PackageDescription>Source generator extension for Coordix mediator. This package extends Coordix core with compile-time code generation capabilities for zero-reflection handler execution. Requires Coordix package to be installed.</PackageDescription>
 		<PackageTags>Coordix, Mediator, SourceGenerator, CodeGen, Performance, Roslyn</PackageTags>
-		<PackageLicenseExpression>MIT</PackageLicenseExpression>
-		<PackageProjectUrl>https://github.com/gabriel-sisjr/Coordix</PackageProjectUrl>
-		<RepositoryUrl>https://github.com/gabriel-sisjr/Coordix</RepositoryUrl>
-		<RepositoryType>Public</RepositoryType>
-		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-		<GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
 	</PropertyGroup>
 
 	<!-- Allow tests to access internal members -->
@@ -83,18 +72,10 @@
 		<PackageReference Include="Microsoft.CodeAnalysis.Analyzers" Version="3.3.4" PrivateAssets="all" />
 	</ItemGroup>
 
-	<!-- Core dependency (only for netstandard2.1 - runtime extensions) -->
-	<!-- ProjectReference for local development -->
+	<!-- Core dependency (only for netstandard2.1 - runtime extensions; the generator TFM must not depend on Core).
+	     Packed as a NuGet dependency on Coordix at the same version. -->
 	<ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
-		<ProjectReference Include="..\Core\Core.csproj" Condition="Exists('..\Core\Core.csproj')">
-			<PrivateAssets>none</PrivateAssets>
-			<IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
-		</ProjectReference>
-	</ItemGroup>
-
-	<!-- PackageReference for NuGet package dependency - will be included in .nuspec during pack -->
-	<ItemGroup Condition="'$(TargetFramework)' == 'netstandard2.1'">
-		<PackageReference Include="Coordix" Version="0.2.0" />
+		<ProjectReference Include="..\Core\Core.csproj" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" Version="8.0.0" />
 	</ItemGroup>
 

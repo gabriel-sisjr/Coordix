@@ -1,0 +1,21 @@
+<Project>
+	<!--
+		Shared settings for the packable projects under src/ (Coordix, Coordix.Background, Coordix.CodeGen).
+		All three packages ship with the same version. The release workflow reads the version below and
+		overrides it at pack time with -p:Version=<tag version>.
+		Tests and samples live outside src/ and are not affected by this file.
+	-->
+	<PropertyGroup>
+		<Version>0.2.1</Version>
+	</PropertyGroup>
+
+	<PropertyGroup>
+		<Nullable>enable</Nullable>
+		<Authors>Gabriel Santana</Authors>
+		<PackageLicenseExpression>MIT</PackageLicenseExpression>
+		<PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
+		<PackageProjectUrl>https://github.com/gabriel-sisjr/Coordix</PackageProjectUrl>
+		<RepositoryUrl>https://github.com/gabriel-sisjr/Coordix</RepositoryUrl>
+		<RepositoryType>Public</RepositoryType>
+	</PropertyGroup>
+</Project>

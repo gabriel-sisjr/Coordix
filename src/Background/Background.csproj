@@ -1,25 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
 		<TargetFrameworks>netstandard2.1</TargetFrameworks>
-		<Nullable>enable</Nullable>
-		<PackageRequireLicenseAcceptance>false</PackageRequireLicenseAcceptance>
 		<AssemblyName>Coordix.Background</AssemblyName>
 		<RootNamespace>Coordix.Background</RootNamespace>
 		<PackageId>Coordix.Background</PackageId>
-		<Authors>Gabriel Santana</Authors>
 		<Description>Background job processing extension for Coordix mediator - fire-and-forget in-process background jobs. Requires Coordix package.</Description>
 		<PackageDescription>Background job processing extension for Coordix mediator. This package extends Coordix core with fire-and-forget in-process background job capabilities. Requires Coordix package to be installed.</PackageDescription>
-		<PackageProjectUrl>https://github.com/gabriel-sisjr/Coordix</PackageProjectUrl>
-		<RepositoryUrl>https://github.com/gabriel-sisjr/Coordix</RepositoryUrl>
-		<RepositoryType>Public</RepositoryType>
-		<PackageLicenseExpression>MIT</PackageLicenseExpression>
-		<Version>0.2.0</Version>
 		<Title>Coordix.Background</Title>
 		<PackageTags>Coordix, Mediator, Background, Jobs, Fire-and-Forget</PackageTags>
-		<GeneratePackageOnBuild>True</GeneratePackageOnBuild>
 		<PackageReadmeFile>README-Nuget-Background.md</PackageReadmeFile>
-		<GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-		<GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
 	</PropertyGroup>
 	<ItemGroup>
 		<None Include="..\..\docs\background\README-Nuget-Background.md">
@@ -28,17 +17,9 @@
 		</None>
 	</ItemGroup>
 
-	<!-- ProjectReference for local development -->
+	<!-- Core dependency: packed as a NuGet dependency on Coordix at the same version -->
 	<ItemGroup>
-		<ProjectReference Include="..\Core\Core.csproj" Condition="Exists('..\Core\Core.csproj')">
-			<PrivateAssets>none</PrivateAssets>
-			<IncludeAssets>runtime; build; native; contentfiles; analyzers</IncludeAssets>
-		</ProjectReference>
-	</ItemGroup>
-
-	<!-- PackageReference for NuGet package dependency - will be included in .nuspec during pack -->
-	<ItemGroup>
-		<PackageReference Include="Coordix" Version="0.2.0" />
+		<ProjectReference Include="..\Core\Core.csproj" />
 	</ItemGroup>
 
 	<ItemGroup>
