@@ -332,6 +332,8 @@ git push origin feature/AmazingFeature
 
 Follow [conventional commits](https://github.com/gabriel-sisjr/coordix/blob/main/commitlint.config.js).
 
+Releases are published from tags; maintainers follow [docs/RELEASING.md](docs/RELEASING.md).
+
 ---
 
 ## 📄 License

@@ -1,0 +1,229 @@
+# Publishes Coordix, Coordix.Background and Coordix.CodeGen to nuget.org and
+# creates the GitHub Release. The only trigger is pushing a tag:
+#
+#   vX.Y.Z-(alpha|beta|preview|rc).N  on a commit of develop  -> prerelease
+#   vX.Y.Z                    on a commit of main     -> stable
+#
+# Procedure, one-time setup and recovery: docs/RELEASING.md.
+# The checks themselves live in .github/scripts/release.sh.
+#
+# Contract with the nuget.org Trusted Publishing policy (change both together):
+#   owner gabriel-sisjr, repository Coordix, workflow file release.yml,
+#   environment nuget.
+
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+
+jobs:
+  build:
+    name: Validate, build, test and pack
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      base_version: ${{ steps.tag.outputs.base_version }}
+      prerelease: ${{ steps.tag.outputs.prerelease }}
+
+    steps:
+      - name: Checkout tag (full history, for the branch check)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate tag format
+        id: tag
+        env:
+          TAG: ${{ github.ref_name }}
+        run: bash .github/scripts/release.sh validate-tag "$TAG"
+
+      - name: Check the tag is on the right branch
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: bash .github/scripts/release.sh check-ancestry "$TAG" "$PRERELEASE"
+
+      - name: Check the tag matches src/Directory.Build.props
+        env:
+          BASE_VERSION: ${{ steps.tag.outputs.base_version }}
+        run: bash .github/scripts/release.sh check-version src/Directory.Build.props "$BASE_VERSION"
+
+      - name: Check the version is not on nuget.org yet
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: bash .github/scripts/release.sh check-nuget "$VERSION" Coordix Coordix.Background Coordix.CodeGen
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+          BASE_VERSION: ${{ steps.tag.outputs.base_version }}
+          PRERELEASE: ${{ steps.tag.outputs.prerelease }}
+        run: |
+          mkdir -p artifacts
+          bash .github/scripts/release.sh release-notes CHANGELOG.md "$BASE_VERSION" "$PRERELEASE" artifacts/release-notes.md "$TAG"
+          cat artifacts/release-notes.md
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          # Same SDK as the 8.0.x leg of ci.yml; the test projects target net8.0.
+          dotnet-version: '8.0.416'
+
+      # The same -p:Version goes to restore, build and pack, so the assemblies,
+      # the package and the Coordix dependency in the dependent nuspecs agree.
+      - name: Restore
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: dotnet restore -p:Version="$VERSION"
+
+      - name: Build
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: dotnet build --no-restore --configuration Release -p:Version="$VERSION"
+
+      - name: Test
+        run: dotnet test --no-build --configuration Release --verbosity normal
+
+      - name: Pack
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          for project in src/Core/Core.csproj src/Background/Background.csproj src/CodeGen/CodeGen.csproj; do
+            dotnet pack "$project" --no-build --configuration Release -p:Version="$VERSION" --output ./artifacts
+          done
+          ls -l ./artifacts
+
+      - name: Verify packages
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: bash .github/scripts/release.sh verify-packages ./artifacts "$VERSION"
+
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ steps.tag.outputs.version }}
+          path: |
+            artifacts/*.nupkg
+            artifacts/*.snupkg
+            artifacts/release-notes.md
+          if-no-files-found: error
+          retention-days: 90
+
+  publish:
+    name: Publish to nuget.org and create the GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Referencing the environment does not protect it. Required reviewers and
+    # the v* deployment tag rule are configured in the repository settings.
+    environment:
+      name: nuget
+      url: https://www.nuget.org/packages/Coordix/${{ needs.build.outputs.version }}
+    permissions:
+      contents: write # gh release create
+      id-token: write # OIDC token for NuGet Trusted Publishing
+
+    steps:
+      - name: Checkout release scripts
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+
+      - name: Download packages
+        uses: actions/download-artifact@v4
+        with:
+          name: release-${{ needs.build.outputs.version }}
+          path: artifacts
+
+      - name: Check all packages are present
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          for id in Coordix Coordix.Background Coordix.CodeGen; do
+            test -f "artifacts/$id.$VERSION.nupkg" || { echo "::error::artifacts/$id.$VERSION.nupkg is missing"; exit 1; }
+          done
+          test -s artifacts/release-notes.md || { echo "::error::artifacts/release-notes.md is missing"; exit 1; }
+
+      # Approval can take a while; check again right before the first push.
+      - name: Check the version is still not on nuget.org
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: bash .github/scripts/release.sh check-nuget "$VERSION" Coordix Coordix.Background Coordix.CodeGen
+
+      - name: Check the nuget.org username is configured
+        env:
+          NUGET_USER: ${{ secrets.NUGET_USER }}
+        run: |
+          if [ -z "$NUGET_USER" ]; then
+            echo "::error::Secret NUGET_USER is not set. Add the nuget.org profile name (not the e-mail) to the 'nuget' environment. See docs/RELEASING.md."
+            exit 1
+          fi
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.416'
+
+      # Exchanges the job's OIDC token for a nuget.org API key valid for 1 hour.
+      - name: NuGet login (Trusted Publishing)
+        id: login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
+      # Core first: the other two depend on it. No --skip-duplicate: an existing
+      # version must fail the run, never end green.
+      - name: Push to nuget.org
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          NUGET_API_KEY: ${{ steps.login.outputs.NUGET_API_KEY }}
+        run: |
+          for id in Coordix Coordix.Background Coordix.CodeGen; do
+            echo "Pushing $id $VERSION"
+            dotnet nuget push "artifacts/$id.$VERSION.nupkg" \
+              --api-key "$NUGET_API_KEY" \
+              --source https://api.nuget.org/v3/index.json
+          done
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ needs.build.outputs.version }}
+          PRERELEASE: ${{ needs.build.outputs.prerelease }}
+        run: |
+          flags=()
+          if [ "$PRERELEASE" = true ]; then
+            flags+=(--prerelease)
+          fi
+          gh release create "$TAG" \
+            --verify-tag \
+            --title "$TAG" \
+            --notes-file artifacts/release-notes.md \
+            "${flags[@]}" \
+            "artifacts/Coordix.$VERSION.nupkg" \
+            "artifacts/Coordix.Background.$VERSION.nupkg" \
+            "artifacts/Coordix.CodeGen.$VERSION.nupkg"
