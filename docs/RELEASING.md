@@ -183,9 +183,9 @@ This section covers roadmap items REL-00 and REL-04. Do the [one-time setup](#on
 6. **Verify.** All three packages should be at `0.2.1` on nuget.org, and a GitHub Release `v0.2.1` should exist. Because of the squash merge, `git log origin/main..origin/develop` will not be empty. Check the content instead: `git diff origin/main origin/develop` should be empty.
 7. **Back-merge `main` into `develop`**, as in step 5 of [Release a stable version](#release-a-stable-version). Do this before work for 0.2.2 is promoted to `main`.
 8. **Clean up nuget.org by hand**, from each package's **Manage** page:
-   - **Deprecate** `Coordix.Background 0.2.0` and `Coordix.CodeGen 0.1.0`. Use the reason _Critical bugs_ and set the alternate package to the same ID at version `0.2.1`. Suggested message: "Declares its dependency on Coordix without compile assets, so it does not compile on its own. Use 0.2.1." For CodeGen, also mention the CS0030/CS1998 errors in the generated code.
-   - **Consider deprecating `Coordix 0.2.0`** with reason _Other_, pointing to `0.2.1`. Its package has no dependency defect, but 0.2.1 is the version the other two now require, and its assembly version is no longer `0.0.0.0`.
-   - **Unlist** `Coordix.Background 0.2.0-rc3`, `Coordix.CodeGen 0.1.0-rc3` and `Coordix.CodeGen 0.1.0-rc4`. They were published after the stable versions but sort below them. Unlisting hides them from search and from updates, but projects that pin them, such as CoordixLoadTests with `0.1.0-rc4`, still restore.
+   - **Done on 2026-11-30:** every version of `Coordix.Background` and `Coordix.CodeGen` was deprecated and unlisted. Until 0.2.1 is published, `dotnet add package Coordix.Background` without a version finds nothing; projects that pin an old version still restore it.
+   - **After 0.2.1 is live (optional):** edit those deprecations to set the alternate package to the same ID at `0.2.1`, so the warning points users to the fix.
+   - **`Coordix` (core):** keep 0.2.0 listed until 0.2.1 is published. It is the only usable version of the core package until then. Afterwards, consider deprecating it in favor of 0.2.1.
 9. **Add the retroactive tag `v0.2.0`** on `1bdfe7a`. That is the PR #29 squash commit on `main`, from which `Coordix 0.2.0`, `Coordix.Background 0.2.0` and `Coordix.CodeGen 0.1.0` were published:
 
    ```bash

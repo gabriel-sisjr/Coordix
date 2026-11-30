@@ -23,12 +23,11 @@ A packaging and release-process release. It makes the stable packages on nuget.o
   - The generated executor casts the request through `object` before casting it to the handler's request type, so it no longer fails to compile with CS0030 when the request is a `sealed` class or a `struct`.
   - The generated "handler not found" and "no notification handlers" branches now contain an `await`, so the generated code no longer emits CS1998 warnings that broke builds with warnings as errors.
 
-### Deprecated (planned)
+### Deprecated
 
-These are manual steps on nuget.org that will be done once 0.2.1 is published; they have not been done yet.
+Done on nuget.org on 2026-11-30, ahead of the 0.2.1 release:
 
-- `Coordix.Background 0.2.0` and `Coordix.CodeGen 0.1.0` are to be marked deprecated, pointing to `0.2.1`.
-- The out-of-order prereleases `Coordix.Background 0.2.0-rc3`, `Coordix.CodeGen 0.1.0-rc3` and `Coordix.CodeGen 0.1.0-rc4` are to be unlisted. They were published after the stable versions but sort below them, so package managers never offer them as updates.
+- Every published version of `Coordix.Background` (0.2.0-rc to 0.2.0) and `Coordix.CodeGen` (0.1.0-rc to 0.1.0) is deprecated and unlisted. They no longer appear in search and are never offered as updates, but projects that pin one of them still restore it. 0.2.1 is the replacement.
 
 ### Known issues (not fixed in 0.2.1)
 
