@@ -207,7 +207,11 @@ jobs:
               --source https://api.nuget.org/v3/index.json
           done
 
-      - name: Create GitHub Release
+      # Creates the release, or updates it when one already exists for the tag
+      # (for example, a release drafted and published in the GitHub UI, which is
+      # also what created the tag). Title, notes, prerelease flag and packages
+      # always end up as this workflow produced them.
+      - name: Create or update GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -215,15 +219,28 @@ jobs:
           VERSION: ${{ needs.build.outputs.version }}
           PRERELEASE: ${{ needs.build.outputs.prerelease }}
         run: |
-          flags=()
-          if [ "$PRERELEASE" = true ]; then
-            flags+=(--prerelease)
-          fi
-          gh release create "$TAG" \
-            --verify-tag \
-            --title "$TAG" \
-            --notes-file artifacts/release-notes.md \
-            "${flags[@]}" \
-            "artifacts/Coordix.$VERSION.nupkg" \
-            "artifacts/Coordix.Background.$VERSION.nupkg" \
+          packages=(
+            "artifacts/Coordix.$VERSION.nupkg"
+            "artifacts/Coordix.Background.$VERSION.nupkg"
             "artifacts/Coordix.CodeGen.$VERSION.nupkg"
+          )
+          if [ "$PRERELEASE" = true ]; then
+            flags=(--prerelease --latest=false)
+          else
+            flags=(--prerelease=false --latest)
+          fi
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            echo "Release $TAG already exists; updating it."
+            gh release edit "$TAG" \
+              --title "$TAG" \
+              --notes-file artifacts/release-notes.md \
+              "${flags[@]}"
+            gh release upload "$TAG" "${packages[@]}" --clobber
+          else
+            gh release create "$TAG" \
+              --verify-tag \
+              --title "$TAG" \
+              --notes-file artifacts/release-notes.md \
+              "${flags[@]}" \
+              "${packages[@]}"
+          fi
