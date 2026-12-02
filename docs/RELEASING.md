@@ -35,6 +35,8 @@ There is one release workflow, [`.github/workflows/release.yml`](../.github/work
    git push origin v0.2.1-rc.1
    ```
 
+   Push the tag from git; there is no need to create the release in the GitHub UI. If you do publish one there, publishing it creates the tag and starts this workflow, which then overwrites that release's title, notes, flags and files with its own.
+
 3. **Approve the deployment.** The `build` job validates, tests and packs. Then the `publish` job waits for approval of the `nuget` environment under **Actions → the run → Review deployments**.
 4. **Verify.** Check that the three packages appear on nuget.org; validation and indexing take a few minutes. Also check that a GitHub Release marked as prerelease exists with the three `.nupkg` files attached.
 
@@ -81,7 +83,7 @@ The `publish` job (environment `nuget`, permissions `contents: write` and `id-to
 1. It checks that all three packages are in the artifact and runs the nuget.org check again, because approval may come much later.
 2. It gets a nuget.org API key valid for one hour through Trusted Publishing (`NuGet/login`). No API key is stored in the repository.
 3. It pushes `Coordix`, then `Coordix.Background`, then `Coordix.CodeGen`.
-4. It runs `gh release create <tag> --verify-tag`, attaching the three packages, with `--prerelease` for prerelease tags.
+4. It creates the GitHub Release with `gh release create <tag> --verify-tag`, attaching the three packages, with `--prerelease` for prerelease tags. If a release for the tag already exists (for example, one published from the GitHub UI, which also creates the tag), it updates that release instead: title, notes from `CHANGELOG.md`, the prerelease/latest flags, and the packages (`--clobber`).
 
 Two release runs never overlap: the concurrency group is `release`, with `cancel-in-progress: false`. GitHub keeps at most one run waiting in the group, so if a third tag arrives, the earlier waiting run is cancelled.
 
